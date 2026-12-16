@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokoKita — Storefront UCD Checkout &amp; Panel Bisnis (React 18)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+  <div id="root" class="flex-1 flex flex-col"></div>
+
+  <script>
+    const { useState, useMemo, useEffect, useRef } = React;
+    const html = htm.bind(React.createElement);
+
+    const PRODUCTS = [
+      { id: 'P01', name: 'Sepatu Lari Pria AeroRun Pro', cat: 'Sepatu', price: 449000, badge: 'Gratis Ongkir', desc: 'Sepatu lari ringan dengan bantalan responsif untuk jarak jauh dan pemakaian harian.', sizes: ['40', '41', '42', '43'] },
+      { id: 'P02', name: 'Sepatu Lari Velocity Lite', cat: 'Sepatu', price: 399000, badge: 'Gratis Ongkir', desc: 'Upper mesh breathable dengan sol anti-selip untuk lari pagi maupun gym.', sizes: ['39', '40', '41', '42'] },
+      { id: 'P03', name: 'Jaket Windbreaker DryFit', cat: 'Pakaian', price: 279000, badge: 'Terlaris', desc: 'Jaket tahan angin dan gerimis ringan, mudah dilipat dan nyaman dibawa bepergian.', sizes: ['M', 'L', 'XL'] },
+      { id: 'P04', name: 'Kaos Olahraga Breathable', cat: 'Pakaian', price: 149000, badge: 'Hemat', desc: 'Bahan cepat kering yang menjaga sirkulasi udara tetap sejuk saat beraktivitas.', sizes: ['M', 'L', 'XL'] },
+      { id: 'P05', name: 'Tas Pinggang Running Waterproof', cat: 'Aksesoris', price: 129000, badge: 'Ringkas', desc: 'Muat ponsel 6,7 inci, kunci, dan kartu dengan ritsleting tahan cipratan air.', sizes: ['All Size'] },
+      { id: 'P06', name: 'Smartwatch Sport Tracker X2', cat: 'Aksesoris', price: 649000, badge: 'Garansi 1 Thn', desc: 'Pantau detak jantung, langkah harian, dan notifikasi langsung dari pergelangan tangan.', sizes: ['42mm', '46mm'] }
+    ];
+
+    const INITIAL_ORDERS = [
+      { id: 'TK-2026-1001', date: '2026-12-15 10:12', customer: 'Budi Santoso', mode: 'Guest', shipping: 'Free Shipping', payment: 'E-Wallet & QRIS', total: 424000, status: 'Selesai' },
+      { id: 'TK-2026-1002', date: '2026-12-15 13:45', customer: 'Siti Aminah', mode: 'Akun', shipping: 'Standard', payment: 'Bank Transfer / VA', total: 294000, status: 'Selesai' },
+      { id: 'TK-2026-1003', date: '2026-12-16 09:20', customer: 'Rizky Pratama', mode: 'Guest', shipping: 'Express', payment: 'COD / Kartu / PayLater', total: 674000, status: 'Diproses' },
+      { id: 'TK-2026-1004', date: '2026-12-16 14:05', customer: 'Dewi Lestari', mode: 'Guest', shipping: 'Free Shipping', payment: 'Bank Transfer / VA', total: 399000, status: 'Selesai' }
+    ];
+
+    const SHIPPING_OPTIONS = [
+      { name: 'Free Shipping', label: 'Free Shipping (3–5 hari)', cost: 0 },
+      { name: 'Standard', label: 'Standard (2–3 hari)', cost: 15000 },
+      { name: 'Express', label: 'Express (1–2 hari)', cost: 25000 },
+      { name: 'Same Day', label: 'Same Day (Hari ini)', cost: 45000 }
+    ];
+
+    const PAYMENT_OPTIONS = [
+      { value: 'Bank Transfer / VA', label: 'Transfer Bank / Virtual Account (BCA, Mandiri, BRI, BNI)' },
+      { value: 'E-Wallet & QRIS', label: 'E-Wallet & QRIS (QRIS Nasional, GoPay, OVO, DANA)' },
+      { value: 'COD / Kartu / PayLater', label: 'COD / Kartu Kredit & Debit / PayLater' }
+    ];
+
+    const rp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+
+    function CustomerStoreView({ onSelectProduct, onAddToCart, onBuyNow, searchQuery, setSearchQuery }) {
+      const [priceFilter, setPriceFilter] = useState('all');
+      const [catFilter, setCatFilter] = useState('Semua');
+
+      const filtered = useMemo(() => {
+        const q = searchQuery.toLowerCase();
+        return PRODUCTS.filter((p) => {
+          const matchCat = catFilter === 'Semua' || p.cat === catFilter;
+          const matchQ = !q || p.name.toLowerCase().includes(q) || p.cat.toLowerCase().includes(q);
+          let matchPrice = true;
+          if (priceFilter === 'under300') matchPrice = p.price < 300000;
+          if (priceFilter === '300to500') matchPrice = p.price >= 300000 && p.price <= 500000;
+          if (priceFilter === 'above500') matchPrice = p.price > 500000;
+          return matchCat && matchQ && matchPrice;
+        });
+      }, [searchQuery, priceFilter, catFilter]);
+
+      const categories = ['Semua', 'Sepatu', 'Pakaian', 'Aksesoris'];
+
+      return html`
+        <section class="space-y-5">
+          <!-- Storefront Hero (Customer-Facing) -->
+          <div class="rounded-2xl bg-gradient-to-r from-[#1E3A5F] to-[#2B5B84] text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="inline-block text-[11px] font-semibold uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full mb-2">
+                Belanja Cepat Tanpa Wajib Login
+              </span>
+              <h1 class="text-xl sm:text-2xl font-bold leading-snug">Perlengkapan Olahraga &amp; Harian Pilihan</h1>
+              <p class="text-xs sm:text-sm text-slate-200 mt-1">
+                Gratis biaya layanan, estimasi ongkir transparan sejak awal, dan promo <strong>HEMAT25</strong>.
+              </p>
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-xs shrink-0">
+              <div class="font-semibold">Voucher Aktif Hari Ini</div>
+              <div class="text-base font-bold tracking-wide mt-0.5">HEMAT25</div>
+              <div class="text-slate-200 text-[11px]">Potongan langsung Rp 25.000</div>
+            </div>
+          </div>
+
+          <!-- Search & Filter Bar (T01) -->
+          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row gap-3">
+              <div class="relative flex-1">
+                <input
+                  type="text"
+                  value=${searchQuery}
+                  onInput=${(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari produk (mis. Sepatu, Jaket, Tas)..."
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]"
+                />
+              </div>
+              <select
+                value=${priceFilter}
+                onChange=${(e) => setPriceFilter(e.target.value)}
+                class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+              >
+                <option value="all">Semua Harga</option>
+                <option value="under300">&lt; Rp 300.000</option>
+                <option value="300to500">Rp 300.000 – Rp 500.000</option>
+                <option value="above500">&gt; Rp 500.000</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${categories.map((cat) => html`
+                <button
+                  key=${cat}
+                  type="button"
+                  onClick=${() => setCatFilter(cat)}
+                  class=${`px-3 py-1 rounded-full text-xs font-semibold transition ${
+                    catFilter === cat ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  ${cat}
+                </button>
+              `)}
+            </div>
+          </div>
+
+          <!-- Product Grid -->
+          ${filtered.length === 0 ? html`
+            <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              Tidak ada produk yang cocok dengan pencarian Anda.
+            </div>
+          ` : html`
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${filtered.map((p) => html`
+                <div key=${p.id} class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-3 hover:shadow-sm transition">
+                  <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${p.cat}</span>
+                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${p.badge}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick=${() => onSelectProduct(p)}
+                      class="text-left font-bold text-slate-900 text-sm hover:text-[#1E3A5F] transition"
+                    >
+                      ${p.name}
+                    </button>
+                    <p class="text-xs text-slate-500 mt-1 line-clamp-2">${p.desc}</p>
+                    <div class="text-base font-bold text-[#1E3A5F] mt-2">${rp(p.price)}</div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick=${() => onAddToCart(p.id)}
+                      class="rounded-lg border border-[#1E3A5F] text-[#1E3A5F] hover:bg-slate-50 py-2 text-xs font-semibold transition"
+                    >
+                      + Keranjang
+                    </button>
+                    <button
+                      type="button"
+                      onClick=${() => onBuyNow(p.id)}
+                      class="rounded-lg bg-[#1E3A5F] hover:bg-[#162d4a] text-white py-2 text-xs font-semibold transition"
+                    >
+                      Beli Langsung
+                    </button>
+                  </div>
+                </div>
+              `)}
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function ProductDetailView({ product, onBack, onAddToCart, onBuyNow }) {
+      const [selectedSize, setSelectedSize] = useState(product.sizes[0]);
+
+      return html`
+        <section class="max-w-3xl mx-auto space-y-4">
+          <button type="button" onClick=${onBack} class="text-xs font-semibold text-[#1E3A5F] hover:underline">
+            ← Kembali ke Katalog
+          </button>
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${product.cat}</span>
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${product.badge}</span>
+            </div>
+            <h2 class="text-xl font-bold text-slate-900">${product.name}</h2>
+            <div class="text-2xl font-bold text-[#1E3A5F]">${rp(product.price)}</div>
+            <p class="text-sm text-slate-600 leading-relaxed">${product.desc}</p>
+
+            <div>
+              <div class="text-xs font-semibold text-slate-700 mb-2">Pilih Varian / Ukuran</div>
+              <div class="flex flex-wrap gap-2">
+                ${product.sizes.map((sz) => html`
+                  <button
+                    key=${sz}
+                    type="button"
+                    onClick=${() => setSelectedSize(sz)}
+                    class=${`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      selectedSize === sz ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]' : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    ${sz}
+                  </button>
+                `)}
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-1">
+              <div><strong>Estimasi Pengiriman:</strong> Tersedia Free Shipping (3–5 hari), Standard, Express, &amp; Same Day.</div>
+              <div><strong>Checkout Cepat:</strong> Bisa langsung bayar sebagai Tamu (*Guest Checkout*) tanpa registrasi paksa.</div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                onClick=${() => onAddToCart(product.id)}
+                class="rounded-xl border border-[#1E3A5F] text-[#1E3A5F] hover:bg-slate-50 py-2.5 text-sm font-semibold"
+              >
+                + Tambah ke Keranjang
+              </button>
+              <button
+                type="button"
+                onClick=${() => onBuyNow(product.id)}
+                class="rounded-xl bg-[#1E3A5F] hover:bg-[#162d4a] text-white py-2.5 text-sm font-semibold"
+              >
+                Lanjut ke Checkout
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function CheckoutView({ cart, userMode, userEmail, onOpenLoginModal, onUpdateQty, onSubmitOrder, onGoToCatalog, showToast }) {
+      const [step, setStep] = useState(1);
+      const [nama, setNama] = useState(userMode === 'Akun' ? 'Abdul Kholik' : '');
+      const [hp, setHp] = useState(userMode === 'Akun' ? '081234567890' : '');
+      const [alamat, setAlamat] = useState(userMode === 'Akun' ? 'Jl. Basuki Rahmat No. 12' : '');
+      const [kota, setKota] = useState(userMode === 'Akun' ? 'Tuban, Jawa Timur 62315' : '');
+
+      useEffect(() => {
+        if (userMode === 'Akun' && !nama) {
+          setNama('Abdul Kholik');
+          setHp('081234567890');
+          setAlamat('Jl. Basuki Rahmat No. 12');
+          setKota('Tuban, Jawa Timur 62315');
+        }
+      }, [userMode]);
+      const [step1Err, setStep1Err] = useState('');
+
+      const [shippingName, setShippingName] = useState('Free Shipping');
+      const [shippingCost, setShippingCost] = useState(0);
+      const [paymentMethod, setPaymentMethod] = useState('Bank Transfer / VA');
+      const [voucherInput, setVoucherInput] = useState('');
+      const [discount, setDiscount] = useState(0);
+      const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+      const subtotal = useMemo(() => {
+        return cart.reduce((sum, item) => {
+          const prod = PRODUCTS.find((p) => p.id === item.id);
+          return sum + (prod ? prod.price * item.qty : 0);
+        }, 0);
+      }, [cart]);
+
+      const totalAkhir = Math.max(0, subtotal + shippingCost - discount);
+
+      const handleNextStep2 = () => {
+        if (cart.length === 0) {
+          setStep1Err('Keranjang masih kosong. Pilih minimal 1 produk di Katalog.');
+          return;
+        }
+        if (!nama.trim() || !hp.trim() || !alamat.trim() || !kota.trim()) {
+          setStep1Err('Harap lengkapi semua 4 field alamat penerima.');
+          return;
+        }
+        setStep1Err('');
+        setStep(2);
+      };
+
+      const handleApplyVoucher = () => {
+        if (voucherInput.trim().toUpperCase() === 'HEMAT25') {
+          setDiscount(25000);
+          showToast('Voucher HEMAT25 diterapkan (-Rp 25.000)');
+        } else {
+          setDiscount(0);
+          showToast('Kode tidak valid. Coba kode: HEMAT25');
+        }
+      };
+
+      const handleFinishOrder = () => {
+        const order = onSubmitOrder({
+          customer: nama.trim() || 'Pelanggan',
+          mode: userMode,
+          shipping: shippingName,
+          payment: paymentMethod,
+          total: totalAkhir
+        });
+        setConfirmedOrder(order);
+        setDiscount(0);
+        setVoucherInput('');
+      };
+
+      const handleNewOrder = () => {
+        setConfirmedOrder(null);
+        setStep(1);
+        onGoToCatalog();
+      };
+
+      return html`
+        <section class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onClick=${onGoToCatalog} class="text-xs font-semibold text-[#1E3A5F] hover:underline">
+              ← Lanjut Belanja di Katalog
+            </button>
+            <div class="text-xs text-slate-600">
+              Status: <span class="font-semibold text-[#1E3A5F]">${userMode === 'Akun' ? `Akun (${userEmail})` : 'Guest Checkout (Tanpa Login)'}</span>
+              ${userMode !== 'Akun' && html`
+                <button type="button" onClick=${onOpenLoginModal} class="ml-2 text-[#1E3A5F] underline font-semibold">
+                  Masuk Akun?
+                </button>
+              `}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
+              <div class=${`py-2 rounded-lg ${step >= 1 ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-500'}`}>1. Alamat Penerima</div>
+              <div class=${`py-2 rounded-lg ${step >= 2 ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-500'}`}>2. Pengiriman</div>
+              <div class=${`py-2 rounded-lg ${step >= 3 ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-500'}`}>3. Pembayaran & Konfirmasi</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <div class="border-b border-slate-200 pb-4">
+                <h3 class="text-sm font-bold text-slate-900 mb-2">Keranjang Belanja</h3>
+                ${cart.length === 0 ? html`
+                  <div class="text-xs text-slate-500">Keranjang kosong. Tambahkan produk dari Katalog.</div>
+                ` : html`
+                  <div class="space-y-2">
+                    ${cart.map((item) => {
+                      const p = PRODUCTS.find((x) => x.id === item.id);
+                      if (!p) return null;
+                      return html`
+                        <div key=${p.id} class="flex items-center justify-between gap-2 text-xs sm:text-sm bg-slate-50 rounded-lg px-3 py-2">
+                          <div class="font-medium text-slate-800">
+                            ${p.name} <span class="text-slate-500">(${rp(p.price)})</span>
+                          </div>
+                          <div class="flex items-center gap-2">
+                            <button type="button" onClick=${() => onUpdateQty(p.id, -1)} class="w-6 h-6 rounded border border-slate-300 bg-white font-bold">-</button>
+                            <span class="w-5 text-center font-semibold">${item.qty}</span>
+                            <button type="button" onClick=${() => onUpdateQty(p.id, 1)} class="w-6 h-6 rounded border border-slate-300 bg-white font-bold">+</button>
+                          </div>
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `}
+              </div>
+
+              ${confirmedOrder ? html`
+                <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-5 space-y-3">
+                  <div class="flex items-center gap-2 text-emerald-800 font-bold text-base">
+                    <span>✓</span> Pesanan Berhasil Dikonfirmasi!
+                  </div>
+                  <div class="text-sm text-slate-700 space-y-1">
+                    <div><strong>Order ID:</strong> ${confirmedOrder.id}</div>
+                    <div><strong>Penerima:</strong> ${confirmedOrder.customer} (${confirmedOrder.mode})</div>
+                    <div><strong>Pengiriman:</strong> ${confirmedOrder.shipping} | <strong>Pembayaran:</strong> ${confirmedOrder.payment}</div>
+                    <div><strong>Total Dibayar:</strong> ${rp(confirmedOrder.total)}</div>
+                  </div>
+                  <div class="pt-2">
+                    <button type="button" onClick=${handleNewOrder} class="rounded-lg bg-[#1E3A5F] text-white px-4 py-2 text-xs font-semibold">
+                      Belanja Lagi
+                    </button>
+                  </div>
+                </div>
+              ` : step === 1 ? html`
+                <div class="space-y-3">
+                  <h3 class="text-sm font-bold text-slate-900">1. Data Alamat Penerima (4 Field Ringkas)</h3>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="f-nama" class="block text-xs font-medium text-slate-700 mb-1">Nama Lengkap *</label>
+                      <input id="f-nama" type="text" value=${nama} onInput=${(e) => setNama(e.target.value)} placeholder="Contoh: Budi Santoso" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label htmlFor="f-hp" class="block text-xs font-medium text-slate-700 mb-1">No. HP / WhatsApp *</label>
+                      <input id="f-hp" type="tel" value=${hp} onInput=${(e) => setHp(e.target.value)} placeholder="081234567890" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="f-alamat" class="block text-xs font-medium text-slate-700 mb-1">Alamat Lengkap *</label>
+                    <input id="f-alamat" type="text" value=${alamat} onInput=${(e) => setAlamat(e.target.value)} placeholder="Jl. Basuki Rahmat No. 12" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label htmlFor="f-kota" class="block text-xs font-medium text-slate-700 mb-1">Kota & Kode Pos *</label>
+                    <input id="f-kota" type="text" value=${kota} onInput=${(e) => setKota(e.target.value)} placeholder="Tuban, Jawa Timur 62315" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                  </div>
+                  ${step1Err && html`
+                    <div class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">${step1Err}</div>
+                  `}
+                  <div class="pt-2 flex justify-end">
+                    <button type="button" onClick=${handleNextStep2} class="rounded-lg bg-[#1E3A5F] text-white px-5 py-2 text-sm font-semibold hover:bg-[#162d4a]">
+                      Lanjut ke Pengiriman
+                    </button>
+                  </div>
+                </div>
+              ` : step === 2 ? html`
+                <div class="space-y-3">
+                  <h3 class="text-sm font-bold text-slate-900">2. Opsi Pengiriman Transparan (T04)</h3>
+                  <div class="space-y-2">
+                    ${SHIPPING_OPTIONS.map((opt) => html`
+                      <label key=${opt.name} class="flex items-center justify-between p-3 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
+                        <span class="flex items-center gap-2 text-sm">
+                          <input
+                            type="radio"
+                            name="ship"
+                            checked=${shippingName === opt.name}
+                            onChange=${() => {
+                              setShippingName(opt.name);
+                              setShippingCost(opt.cost);
+                            }}
+                          />
+                          ${opt.label}
+                        </span>
+                        <span class=${`text-sm font-semibold ${opt.cost === 0 ? 'text-emerald-700' : ''}`}>${rp(opt.cost)}</span>
+                      </label>
+                    `)}
+                  </div>
+                  <div class="pt-2 flex justify-between">
+                    <button type="button" onClick=${() => setStep(1)} class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Kembali</button>
+                    <button type="button" onClick=${() => setStep(3)} class="rounded-lg bg-[#1E3A5F] text-white px-5 py-2 text-sm font-semibold hover:bg-[#162d4a]">Lanjut ke Pembayaran</button>
+                  </div>
+                </div>
+              ` : html`
+                <div class="space-y-3">
+                  <h3 class="text-sm font-bold text-slate-900">3. Metode Pembayaran Berkelompok (T04)</h3>
+                  <div class="space-y-2">
+                    ${PAYMENT_OPTIONS.map((opt) => html`
+                      <label key=${opt.value} class="block p-3 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
+                        <span class="flex items-center gap-2 text-sm font-medium">
+                          <input
+                            type="radio"
+                            name="pay"
+                            checked=${paymentMethod === opt.value}
+                            onChange=${() => setPaymentMethod(opt.value)}
+                          />
+                          ${opt.label}
+                        </span>
+                      </label>
+                    `)}
+                  </div>
+                  <div class="pt-2 flex justify-between">
+                    <button type="button" onClick=${() => setStep(2)} class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Kembali</button>
+                    <button type="button" onClick=${handleFinishOrder} class="rounded-lg bg-emerald-700 text-white px-5 py-2 text-sm font-semibold hover:bg-emerald-800">Bayar Sekarang</button>
+                  </div>
+                </div>
+              `}
+            </div>
+
+            <aside class="bg-white rounded-xl border border-slate-200 p-5 h-fit sticky top-20 space-y-3">
+              <h3 class="text-sm font-bold text-slate-900 border-b border-slate-200 pb-2">Ringkasan Biaya Permanen</h3>
+              <div class="space-y-2 text-sm">
+                <div class="flex justify-between"><span class="text-slate-600">Subtotal Produk</span><span class="font-medium">${rp(subtotal)}</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Ongkos Kirim</span><span class="font-medium">${rp(shippingCost)}</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Biaya Layanan</span><span class="font-medium text-emerald-700">Rp 0 (Gratis)</span></div>
+                <div class="flex justify-between"><span class="text-slate-600">Diskon Voucher</span><span class="font-medium text-emerald-700">-${rp(discount)}</span></div>
+              </div>
+              <div class="pt-2 border-t border-slate-200 flex gap-2">
+                <input
+                  type="text"
+                  value=${voucherInput}
+                  onInput=${(e) => setVoucherInput(e.target.value)}
+                  placeholder="Kode: HEMAT25"
+                  class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                />
+                <button type="button" onClick=${handleApplyVoucher} class="rounded-lg bg-slate-800 text-white px-3 py-1.5 text-xs font-semibold">
+                  Pakai
+                </button>
+              </div>
+              <div class="pt-2 border-t border-slate-200 flex justify-between items-center">
+                <span class="font-bold text-slate-900">Total Akhir</span>
+                <span class="text-lg font-bold text-[#1E3A5F]">${rp(totalAkhir)}</span>
+              </div>
+              <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex items-center gap-1.5">
+                <span class="text-emerald-600 font-bold">✓</span> Transaksi Aman & Terenkripsi (SSL 256-bit)
+              </div>
+            </aside>
+          </div>
+        </section>
+      `;
+    }
+
+    function AdminBusinessPanel({ orders, onBackToStore, showToast }) {
+      const [subTab, setSubTab] = useState('dashboard');
+      const [query, setQuery] = useState('');
+      const payCanvasRef = useRef(null);
+      const shipCanvasRef = useRef(null);
+      const payChartRef = useRef(null);
+      const shipChartRef = useRef(null);
+
+      const totalOrders = orders.length;
+      const totalRevenue = useMemo(() => orders.reduce((s, o) => s + o.total, 0), [orders]);
+      const guestPct = useMemo(() => {
+        if (!totalOrders) return 0;
+        const guests = orders.filter((o) => o.mode === 'Guest').length;
+        return Math.round((guests / totalOrders) * 100);
+      }, [orders, totalOrders]);
+
+      const rows = useMemo(() => {
+        const q = query.toLowerCase();
+        return orders.filter((o) => !q || o.id.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q));
+      }, [orders, query]);
+
+      useEffect(() => {
+        if (subTab !== 'dashboard' || typeof Chart === 'undefined') return;
+        const payCounts = {};
+        const shipCounts = {};
+        orders.forEach((o) => {
+          payCounts[o.payment] = (payCounts[o.payment] || 0) + 1;
+          shipCounts[o.shipping] = (shipCounts[o.shipping] || 0) + 1;
+        });
+
+        if (payChartRef.current) payChartRef.current.destroy();
+        if (shipChartRef.current) shipChartRef.current.destroy();
+
+        if (payCanvasRef.current) {
+          payChartRef.current = new Chart(payCanvasRef.current.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+              labels: Object.keys(payCounts),
+              datasets: [{ data: Object.values(payCounts), backgroundColor: ['#1E3A5F', '#2B5B84', '#1B6B52', '#D97706'] }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+          });
+        }
+
+        if (shipCanvasRef.current) {
+          shipChartRef.current = new Chart(shipCanvasRef.current.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: Object.keys(shipCounts),
+              datasets: [{ label: 'Jumlah Pesanan', data: Object.values(shipCounts), backgroundColor: '#2B5B84', borderRadius: 6 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }, plugins: { legend: { display: false } } }
+          });
+        }
+
+        return () => {
+          if (payChartRef.current) payChartRef.current.destroy();
+          if (shipChartRef.current) shipChartRef.current.destroy();
+        };
+      }, [orders, subTab]);
+
+      const handleExportCSV = () => {
+        const header = ['Order_ID', 'Tanggal', 'Penerima', 'Mode', 'Pengiriman', 'Pembayaran', 'Total', 'Status'];
+        const lines = [header.join(',')].concat(
+          orders.map((o) => [o.id, o.date, `"${o.customer}"`, o.mode, o.shipping, `"${o.payment}"`, o.total, o.status].join(','))
+        );
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'laporan_transaksi_tokokita.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('CSV laporan berhasil diunduh');
+      };
+
+      return html`
+        <section class="space-y-5">
+          <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Panel Sistem Informasi Bisnis (Admin)</h2>
+              <p class="text-xs text-slate-500">Pemantauan KPI checkout, grafik metode bayar/kirim, dan ekspor laporan CSV</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onClick=${() => setSubTab('dashboard')}
+                class=${`px-3 py-1.5 rounded-lg text-xs font-semibold ${subTab === 'dashboard' ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-700'}`}
+              >
+                Dashboard KPI
+              </button>
+              <button
+                type="button"
+                onClick=${() => setSubTab('laporan')}
+                class=${`px-3 py-1.5 rounded-lg text-xs font-semibold ${subTab === 'laporan' ? 'bg-[#1E3A5F] text-white' : 'bg-slate-100 text-slate-700'}`}
+              >
+                Laporan Transaksi
+              </button>
+              <button
+                type="button"
+                onClick=${onBackToStore}
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50"
+              >
+                Kembali ke Toko
+              </button>
+            </div>
+          </div>
+
+          ${subTab === 'dashboard' ? html`
+            <div class="space-y-5">
+              <div class="rounded-xl bg-slate-800 text-white p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <span class="font-bold text-emerald-300">Acuan Riset JEISBI:</span> Audit EDA <strong>N = 10.000</strong> (37,90% <em>abandonment</em>, 57,72% <em>mobile</em>) &amp; Uji Maze/SUS <strong>n = 22 valid</strong>.
+                </div>
+                <div class="font-semibold">SUS: 50,23 (D) → <span class="text-emerald-300">72,84 (B, p &lt; 0,0001)</span> | Durasi: <span class="text-emerald-300">-43,69%</span></div>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <div class="text-xs text-slate-500">Total Pesanan</div>
+                  <div class="text-2xl font-bold text-slate-900 mt-1">${totalOrders}</div>
+                  <div class="text-[11px] text-emerald-600 mt-1">Sinkron real-time dari toko</div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <div class="text-xs text-slate-500">Total Pendapatan</div>
+                  <div class="text-2xl font-bold text-slate-900 mt-1">${rp(totalRevenue)}</div>
+                  <div class="text-[11px] text-slate-500 mt-1">Termasuk ongkir &amp; diskon</div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <div class="text-xs text-slate-500">Porsi Guest Checkout</div>
+                  <div class="text-2xl font-bold text-[#1E3A5F] mt-1">${guestPct}%</div>
+                  <div class="text-[11px] text-slate-500 mt-1">Tanpa hambatan login (T03)</div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <div class="text-xs text-slate-500">Skor SUS Target (Maze)</div>
+                  <div class="text-2xl font-bold text-emerald-700 mt-1">72.84</div>
+                  <div class="text-[11px] text-emerald-600 mt-1">Grade B (Good, n = 22)</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <h3 class="text-sm font-semibold text-slate-800 mb-3">Distribusi Metode Pembayaran</h3>
+                  <div class="relative h-64">
+                    <canvas ref=${payCanvasRef}></canvas>
+                  </div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-4">
+                  <h3 class="text-sm font-semibold text-slate-800 mb-3">Distribusi Opsi Pengiriman</h3>
+                  <div class="relative h-64">
+                    <canvas ref=${shipCanvasRef}></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : html`
+            <div class="space-y-4">
+              <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <input
+                  type="text"
+                  value=${query}
+                  onInput=${(e) => setQuery(e.target.value)}
+                  placeholder="Cari Order ID atau nama penerima..."
+                  class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs w-64 max-w-full"
+                />
+                <button type="button" onClick=${handleExportCSV} class="rounded-lg bg-[#1E3A5F] text-white px-3.5 py-1.5 text-xs font-semibold hover:bg-[#162d4a]">
+                  Ekspor CSV
+                </button>
+              </div>
+              <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th class="px-4 py-3">Order ID</th>
+                      <th class="px-4 py-3">Tanggal</th>
+                      <th class="px-4 py-3">Penerima</th>
+                      <th class="px-4 py-3">Mode</th>
+                      <th class="px-4 py-3">Pengiriman</th>
+                      <th class="px-4 py-3">Pembayaran</th>
+                      <th class="px-4 py-3 text-right">Total</th>
+                      <th class="px-4 py-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200">
+                    ${rows.map((o) => html`
+                      <tr key=${o.id} class="hover:bg-slate-50">
+                        <td class="px-4 py-2.5 font-semibold text-[#1E3A5F]">${o.id}</td>
+                        <td class="px-4 py-2.5 text-slate-600">${o.date}</td>
+                        <td class="px-4 py-2.5">${o.customer}</td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100">${o.mode}</span></td>
+                        <td class="px-4 py-2.5">${o.shipping}</td>
+                        <td class="px-4 py-2.5">${o.payment}</td>
+                        <td class="px-4 py-2.5 text-right font-semibold">${rp(o.total)}</td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">${o.status}</span></td>
+                      </tr>
+                    `)}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function LoginModal({ targetRole, onClose, onLoginSuccess }) {
+      const isAdminModal = targetRole === 'admin';
+      const [email, setEmail] = useState(isAdminModal ? 'admin@tokokita.id' : 'abdul@tokokita.id');
+      const [pass, setPass] = useState(isAdminModal ? 'admin123' : 'demo123');
+      const [err, setErr] = useState('');
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        const em = email.trim();
+        const pw = pass.trim();
+        if (isAdminModal) {
+          if (em === 'admin@tokokita.id' && pw === 'admin123') {
+            onLoginSuccess('admin', em);
+          } else {
+            setErr('Akses ditolak. Hanya Admin (admin@tokokita.id / admin123) yang dapat membuka Panel Bisnis.');
+          }
+        } else {
+          if (em === 'abdul@tokokita.id' && pw === 'demo123') {
+            onLoginSuccess('customer', em);
+          } else if (em === 'admin@tokokita.id' && pw === 'admin123') {
+            onLoginSuccess('admin', em);
+          } else {
+            setErr('Email atau kata sandi salah. Pelanggan: abdul@tokokita.id / demo123.');
+          }
+        }
+      };
+
+      return html`
+        <div class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div class="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-slate-900">
+                ${isAdminModal ? 'Login Khusus Admin (Panel Bisnis)' : 'Masuk Akun Pelanggan'}
+              </h3>
+              <button type="button" onClick=${onClose} class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+            </div>
+            ${isAdminModal && html`
+              <div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Panel Bisnis hanya dapat diakses oleh <strong>Admin</strong>. Pelanggan dan Guest tetap berbelanja di halaman toko.
+              </div>
+            `}
+            <form onSubmit=${handleSubmit} class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                <input type="email" value=${email} onInput=${(e) => setEmail(e.target.value)} class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" required />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi</label>
+                <input type="password" value=${pass} onInput=${(e) => setPass(e.target.value)} class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" required />
+              </div>
+              ${err && html`<div class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">${err}</div>`}
+              <button type="submit" class="w-full rounded-lg bg-[#1E3A5F] text-white py-2 text-sm font-semibold">
+                ${isAdminModal ? 'Masuk ke Panel Bisnis' : 'Masuk Akun'}
+              </button>
+            </form>
+            <div class="text-[11px] text-slate-500">
+              ${isAdminModal
+                ? html`Admin Demo: <code>admin@tokokita.id</code> / <code>admin123</code>`
+                : html`Pelanggan Demo: <code>abdul@tokokita.id</code> / <code>demo123</code>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function App() {
+      const [view, setView] = useState('store'); // 'store' | 'detail' | 'checkout' | 'admin'
+      const [selectedProduct, setSelectedProduct] = useState(null);
+      const [searchQuery, setSearchQuery] = useState('');
+      const [userMode, setUserMode] = useState('Guest');
+      const [userEmail, setUserEmail] = useState('');
+      const [isAdmin, setIsAdmin] = useState(false);
+      const [loginModalRole, setLoginModalRole] = useState(null); // null | 'customer' | 'admin'
+      const [cart, setCart] = useState([{ id: 'P01', qty: 1 }]);
+      const [orders, setOrders] = useState(INITIAL_ORDERS);
+      const [toastMsg, setToastMsg] = useState('');
+
+      const showToast = (msg) => {
+        setToastMsg(msg);
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => setToastMsg(''), 2800);
+      };
+
+      const handleAddToCart = (id) => {
+        setCart((prev) => {
+          const exists = prev.find((c) => c.id === id);
+          if (exists) return prev.map((c) => (c.id === id ? { ...c, qty: c.qty + 1 } : c));
+          return [...prev, { id, qty: 1 }];
+        });
+        showToast('Produk ditambahkan ke keranjang');
+      };
+
+      const handleBuyNow = (id) => {
+        setCart((prev) => {
+          const exists = prev.find((c) => c.id === id);
+          if (exists) return prev;
+          return [...prev, { id, qty: 1 }];
+        });
+        setView('checkout');
+      };
+
+      const handleUpdateQty = (id, delta) => {
+        setCart((prev) =>
+          prev
+            .map((c) => (c.id === id ? { ...c, qty: c.qty + delta } : c))
+            .filter((c) => c.qty > 0)
+        );
+      };
+
+      const handleSubmitOrder = ({ customer, mode, shipping, payment, total }) => {
+        const orderId = 'TK-2026-' + (1001 + orders.length);
+        const now = new Date();
+        const dateStr = now.toISOString().slice(0, 16).replace('T', ' ');
+        const newOrder = { id: orderId, date: dateStr, customer, mode, shipping, payment, total, status: 'Dikonfirmasi' };
+        setOrders((prev) => [newOrder, ...prev]);
+        setCart([{ id: 'P01', qty: 1 }]);
+        showToast(`Pesanan ${orderId} berhasil dicatat!`);
+        return newOrder;
+      };
+
+      const totalQty = useMemo(() => cart.reduce((s, i) => s + i.qty, 0), [cart]);
+
+      return html`
+        <div class="flex-1 flex flex-col">
+          ${toastMsg && html`
+            <div class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 shadow-lg text-sm font-medium">
+              ${toastMsg}
+            </div>
+          `}
+
+          ${loginModalRole && html`
+            <${LoginModal}
+              targetRole=${loginModalRole}
+              onClose=${() => setLoginModalRole(null)}
+              onLoginSuccess=${(role, email) => {
+                if (role === 'admin') {
+                  setIsAdmin(true);
+                  setUserEmail(email);
+                  setLoginModalRole(null);
+                  setView('admin');
+                  showToast('Login Admin berhasil — Panel Bisnis dibuka');
+                } else {
+                  setIsAdmin(false);
+                  setUserMode('Akun');
+                  setUserEmail(email);
+                  setLoginModalRole(null);
+                  showToast(`Masuk sebagai pelanggan (${email})`);
+                }
+              }}
+            />
+          `}
+
+          <!-- Clean Customer Storefront Header -->
+          <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick=${() => setView('store')}
+                class="flex items-center gap-2.5 text-left"
+              >
+                <div class="w-9 h-9 rounded-lg bg-[#1E3A5F] text-white flex items-center justify-center font-bold text-sm">TK</div>
+                <div>
+                  <div class="font-bold text-slate-900 text-sm sm:text-base leading-tight">TokoKita</div>
+                  <div class="text-[11px] text-slate-500">E-Commerce UCD (React 18)</div>
+                </div>
+              </button>
+
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick=${() => setView('store')}
+                  class=${`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium ${
+                    view === 'store' || view === 'detail' ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Katalog
+                </button>
+                <button
+                  type="button"
+                  onClick=${() => setView('checkout')}
+                  class=${`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 ${
+                    view === 'checkout' ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Keranjang &amp; Checkout
+                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-600 text-white">
+                    ${totalQty}
+                  </span>
+                </button>
+                ${userMode === 'Akun' || isAdmin ? html`
+                  <button
+                    type="button"
+                    onClick=${() => {
+                      setUserMode('Guest');
+                      setIsAdmin(false);
+                      setUserEmail('');
+                      if (view === 'admin') setView('store');
+                      showToast('Keluar akun — kembali ke mode Guest');
+                    }}
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Keluar${isAdmin ? ' Admin' : ''}
+                  </button>
+                ` : html`
+                  <button
+                    type="button"
+                    onClick=${() => setLoginModalRole('customer')}
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    Masuk
+                  </button>
+                `}
+                <button
+                  type="button"
+                  onClick=${() => {
+                    if (view === 'admin') {
+                      setView('store');
+                    } else if (isAdmin) {
+                      setView('admin');
+                    } else {
+                      setLoginModalRole('admin');
+                    }
+                  }}
+                  class=${`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                    view === 'admin'
+                      ? 'bg-slate-800 text-white border-slate-800'
+                      : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  ${isAdmin ? 'Panel Bisnis (Admin)' : 'Panel Bisnis'}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+            ${view === 'store' && html`
+              <${CustomerStoreView}
+                searchQuery=${searchQuery}
+                setSearchQuery=${setSearchQuery}
+                onSelectProduct=${(p) => { setSelectedProduct(p); setView('detail'); }}
+                onAddToCart=${handleAddToCart}
+                onBuyNow=${handleBuyNow}
+              />
+            `}
+            ${view === 'detail' && selectedProduct && html`
+              <${ProductDetailView}
+                product=${selectedProduct}
+                onBack=${() => setView('store')}
+                onAddToCart=${handleAddToCart}
+                onBuyNow=${handleBuyNow}
+              />
+            `}
+            ${view === 'checkout' && html`
+              <${CheckoutView}
+                cart=${cart}
+                userMode=${userMode}
+                userEmail=${userEmail}
+                onOpenLoginModal=${() => setLoginModalRole('customer')}
+                onUpdateQty=${handleUpdateQty}
+                onSubmitOrder=${handleSubmitOrder}
+                onGoToCatalog=${() => setView('store')}
+                showToast=${showToast}
+              />
+            `}
+            ${view === 'admin' && html`
+              <${AdminBusinessPanel}
+                orders=${orders}
+                onBackToStore=${() => setView('store')}
+                showToast=${showToast}
+              />
+            `}
+          </main>
+        </div>
+      `;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(html`<${App} />`);
+  </script>
+</body>
+</html>
